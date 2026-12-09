@@ -80,7 +80,9 @@
     return {...f, folder:f.folder || segments[0], name, remarks:String(f.remarks || ''), extension:String(f.extension ?? (name.includes('.') ? name.split('.').pop() : '')).toLocaleLowerCase()};
   });
   const folders = [...new Set([...(data.folders || []), ...files.map(f => f.folder)])].sort(collator.compare);
-  const state = {folder:folders[0] || '', page:1, filtered:[]};
+  const populated = new Set(files.map(file => file.folder));
+  const initialFolder = folders.find(folder => populated.has(folder)) || folders[0] || '';
+  const state = {folder:initialFolder, page:1, filtered:[]};
   const advancedIds = ['match-mode','search-field','extension','name-filter','remarks-filter','exclude-filter','has-remarks'];
   const defaults = {'match-mode':'all','search-field':'all','extension':'','name-filter':'','remarks-filter':'','exclude-filter':'','has-remarks':false};
   function icon(name) {
@@ -109,6 +111,9 @@
     }
   }
   function fileUrl(file) {return new URL(encodedPath(file.path), document.baseURI).href;}
+  function previewUrl(file) {
+    return file.previewPath ? new URL(encodedPath(file.previewPath), document.baseURI).href : fileUrl(file);
+  }
   function bytes(n) { if (!Number.isFinite(n)) return ''; if (n < 1024) return `${n} B`; if (n < 1048576) return `${(n/1024).toFixed(1)} KB`; return `${(n/1048576).toFixed(1)} MB`; }
   function shortDate(value) {
     const date = new Date(value);
@@ -240,6 +245,7 @@
     if (kind === 'download') {a.download=file.name; return a;}
     a.target='_blank'; a.rel='noopener noreferrer';
     if (previewKind(file)) {
+      a.href = previewUrl(file);
       a.addEventListener('click',e => {if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); preview(file);});
     } else if (['doc','docx','xls','xlsx','ppt','pptx'].includes(file.extension) && /^https?:/.test(location.protocol)) {
       a.href = `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(fileUrl(file))}`;
@@ -299,7 +305,7 @@
     const kind = previewKind(file) || (['txt', 'md', 'csv', 'tsv'].includes(file.extension) ? 'text' : '');
     if (kind) {
       tile.dataset.kind = kind;
-      tile.dataset.src = fileUrl(file);
+      tile.dataset.src = previewUrl(file);
       thumbnailObserver.observe(tile);
     }
     return tile;
@@ -477,7 +483,7 @@
     if(kind==='pdf'){const frame=document.createElement('iframe');frame.title=`PDF preview: ${file.name}`;frame.src=fileUrl(file);content.append(frame);}
     else if(kind==='video'){const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.title=file.name;video.src=fileUrl(file);video.addEventListener('error',()=>previewFailed(content),{once:true});content.append(video);}
     else {
-      const img=document.createElement('img');img.alt=file.name;img.src=fileUrl(file);
+      const img=document.createElement('img');img.alt=file.name;img.src=previewUrl(file);
       img.addEventListener('error',async()=>{
         // Chrome, Firefox and Edge cannot draw HEIC natively: convert it in the browser (Safari shows it directly).
         if(['heic','heif'].includes(file.extension)){

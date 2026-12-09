@@ -107,6 +107,19 @@ def build():
     return index
 
 
+def make_photo_preview(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with source.open('rb') as photo:
+        result = subprocess.run(['convert', 'heic:-[0]', '-auto-orient', '-resize',
+                                 '2560x2560>', '-background', 'white', '-alpha', 'remove',
+                                 '-strip', '-quality', '88', str(target)], stdin=photo)
+    if result.returncode:
+        target.unlink(missing_ok=True)
+        print(f'Preview unavailable for {source.name}', file=sys.stderr)
+        return False
+    return True
+
+
 def package_site(index):
     destination = ROOT / '_site'
     if destination.exists():
@@ -119,6 +132,12 @@ def package_site(index):
         target = destination / entry['path']
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / entry['path'], target)
+        if entry['extension'] in ('heic', 'heif'):
+            preview_path = 'assets/photo-previews/' + entry['path'] + '.jpg'
+            if make_photo_preview(target, destination / preview_path):
+                entry['previewPath'] = preview_path
+    serialized = json.dumps(index, ensure_ascii=True)
+    (destination / 'files-index.js').write_text('window.RAYA_INDEX = ' + serialized + ';\n', encoding='utf-8')
     (destination / '.nojekyll').touch()
 
 
