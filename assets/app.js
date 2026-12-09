@@ -77,7 +77,7 @@
     return segments.length >= 2 && !segments.some(s => !s || s === '.' || s === '..' || /[\\\u0000-\u001f]/.test(s));
   }).map(f => {
     const segments = f.path.split('/'), name = String(f.name || segments[segments.length - 1]);
-    return {...f, folder:segments[0], name, remarks:String(f.remarks || ''), extension:String(f.extension ?? (name.includes('.') ? name.split('.').pop() : '')).toLocaleLowerCase()};
+    return {...f, folder:f.folder || segments[0], name, remarks:String(f.remarks || ''), extension:String(f.extension ?? (name.includes('.') ? name.split('.').pop() : '')).toLocaleLowerCase()};
   });
   const folders = [...new Set([...(data.folders || []), ...files.map(f => f.folder)])].sort(collator.compare);
   const state = {folder:folders[0] || '', page:1, filtered:[]};
@@ -142,14 +142,29 @@
     select.add(new Option('No folders yet', ''));
     select.disabled = true;
   }
+  function configureFolderMenu(id, label, action) {
+    const menu = $(id);
+    for (const folder of folders) menu.add(new Option(folder, folder));
+    menu.disabled = !folders.length;
+    menu.addEventListener('change', () => {
+      const folder = menu.value;
+      if (!folder) return;
+      window.open(repositoryUrl + '/' + action + '/main/' + encodedPath(folder), '_blank', 'noopener,noreferrer');
+      state.folder = folder;
+      resetAll();
+    });
+    menu.dataset.label = label;
+  }
+  configureFolderMenu('upload-folder', 'Add files', 'upload');
+  configureFolderMenu('see-files', 'See files', 'tree');
+
   function folderNavigation() {
-    const folder = state.folder;
-    const path = folder ? '/' + encodedPath(folder) : '';
-    select.value = folder;
-    $('upload-folder').href = repositoryUrl + '/upload/main' + path;
-    $('see-files').href = repositoryUrl + '/tree/main' + path;
-    $('upload-folder').textContent = folder ? 'Add files · ' + folder : 'Add files';
-    $('see-files').textContent = folder ? 'See files · ' + folder : 'See repository';
+    select.value = state.folder;
+    for (const id of ['upload-folder', 'see-files']) {
+      const menu = $(id);
+      menu.options[0].text = state.folder ? menu.dataset.label + ' · ' + state.folder : menu.dataset.label;
+      menu.selectedIndex = 0;
+    }
   }
   select.addEventListener('change', () => {
     state.folder = select.value;

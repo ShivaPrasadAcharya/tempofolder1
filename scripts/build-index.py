@@ -55,15 +55,24 @@ def hidden(parts):
 
 
 def content_folders():
-    return sorted(p for p in ROOT.iterdir() if p.is_dir() and not p.is_symlink()
-                  and not p.name.startswith('.') and p.name not in RESERVED)
+    for folder in sorted(ROOT.iterdir()):
+        if not folder.is_dir() or folder.is_symlink() or folder.name.startswith('.') or folder.name in RESERVED:
+            continue
+        if folder.name == 'Folder':
+            for child in sorted(folder.iterdir()):
+                if child.is_dir() and not child.is_symlink() and not child.name.startswith('.'):
+                    yield child
+            if not any(p.is_file() and not p.is_symlink() and not p.name.startswith('.') for p in folder.iterdir()):
+                continue
+        yield folder
 
 
 def collect():
     for folder in content_folders():
-        for path in sorted(folder.rglob('*')):
+        paths = folder.iterdir() if folder == ROOT / 'Folder' else folder.rglob('*')
+        for path in sorted(paths):
             if path.is_file() and not path.is_symlink() and not hidden(path.relative_to(folder).parts):
-                yield folder.name, path
+                yield folder.relative_to(ROOT).as_posix(), path
 
 
 def build():
@@ -90,7 +99,7 @@ def build():
     generated = datetime.now(timezone.utc).isoformat()
     if previous.get('files') == files and previous.get('generatedAt'):
         generated = previous['generatedAt']
-    index = {'generatedAt': generated, 'folders': [p.name for p in content_folders()], 'files': files}
+    index = {'generatedAt': generated, 'folders': [p.relative_to(ROOT).as_posix() for p in content_folders()], 'files': files}
     # External JavaScript works when index.html is opened locally, as well as on Pages.
     serialized = json.dumps(index, ensure_ascii=False, indent=2).replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
     (ROOT / 'files-index.js').write_text('window.RAYA_INDEX = ' + serialized + ';\n', encoding='utf-8')
