@@ -97,9 +97,12 @@ def build():
         files.append(entry)
     # Keep the old timestamp when nothing changed, so CI does not commit on every run.
     generated = datetime.now(timezone.utc).isoformat()
-    if previous.get('files') == files and previous.get('generatedAt'):
+    aliases = json.loads((ROOT / 'Rename.json').read_text(encoding='utf-8-sig'))
+    if not isinstance(aliases, dict) or not all(isinstance(name, str) for name in aliases.values()):
+        raise ValueError('Rename.json must map folder paths to display names in double quotes.')
+    if previous.get('files') == files and previous.get('folderAliases') == aliases and previous.get('generatedAt'):
         generated = previous['generatedAt']
-    index = {'generatedAt': generated, 'folders': [p.relative_to(ROOT).as_posix() for p in content_folders()], 'files': files}
+    index = {'generatedAt': generated, 'folderAliases': aliases, 'folders': [p.relative_to(ROOT).as_posix() for p in content_folders()], 'files': files}
     # External JavaScript works when index.html is opened locally, as well as on Pages.
     serialized = json.dumps(index, ensure_ascii=False, indent=2).replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
     (ROOT / 'files-index.js').write_text('window.RAYA_INDEX = ' + serialized + ';\n', encoding='utf-8')

@@ -80,6 +80,11 @@
     return {...f, folder:f.folder || segments[0], name, remarks:String(f.remarks || ''), extension:String(f.extension ?? (name.includes('.') ? name.split('.').pop() : '')).toLocaleLowerCase()};
   });
   const folders = [...new Set([...(data.folders || []), ...files.map(f => f.folder)])].sort(collator.compare);
+  function folderLabel(path) {
+    const aliases = data.folderAliases || {};
+    const alias = Object.hasOwn(aliases, path) ? aliases[path] : '';
+    return typeof alias === 'string' && alias.trim() ? alias.trim() : path;
+  }
   const populated = new Set(files.map(file => file.folder));
   const initialFolder = folders.find(folder => populated.has(folder)) || folders[0] || '';
   const state = {folder:initialFolder, page:1, filtered:[]};
@@ -142,16 +147,27 @@
   }
   function remarkElement(text) {const e = element('span','remarks'); e.append(linkedText(text)); return e;}
   const select = $('folder-select');
-  for (const folder of folders) select.add(new Option(folder, folder));
+  for (const folder of folders) select.add(new Option(folderLabel(folder), folder));
   if (!folders.length) {
     select.add(new Option('No folders yet', ''));
     select.disabled = true;
   }
   function configureFolderMenu(id, label, action) {
     const menu = $(id);
-    for (const folder of folders) menu.add(new Option(folder, folder));
-    menu.disabled = !folders.length;
+    for (const folder of folders) menu.add(new Option(folderLabel(folder), folder));
+    const editNames = id === 'edit-files';
+    if (editNames) {
+      const option = new Option('Edit Rename.json', '');
+      option.dataset.editNames = 'true';
+      menu.add(option, 1);
+    }
+    menu.disabled = !folders.length && !editNames;
     menu.addEventListener('change', () => {
+      if (menu.selectedOptions[0]?.dataset.editNames) {
+        menu.selectedIndex = 0;
+        window.open(repositoryUrl + '/edit/main/Rename.json', '_blank', 'noopener,noreferrer');
+        return;
+      }
       const folder = menu.value;
       if (!folder) return;
       window.open(repositoryUrl + '/' + action + '/main/' + encodedPath(folder), '_blank', 'noopener,noreferrer');
@@ -161,13 +177,13 @@
     menu.dataset.label = label;
   }
   configureFolderMenu('upload-folder', 'Add files', 'upload');
-  configureFolderMenu('see-files', 'See files', 'tree');
+  configureFolderMenu('edit-files', 'Edit Files', 'tree');
 
   function folderNavigation() {
     select.value = state.folder;
-    for (const id of ['upload-folder', 'see-files']) {
+    for (const id of ['upload-folder', 'edit-files']) {
       const menu = $(id);
-      menu.options[0].text = state.folder ? menu.dataset.label + ' · ' + state.folder : menu.dataset.label;
+      menu.options[0].text = state.folder ? menu.dataset.label + ' · ' + folderLabel(state.folder) : menu.dataset.label;
       menu.selectedIndex = 0;
     }
   }
@@ -178,7 +194,7 @@
     select.focus();
   });
   for (const folder of [null, ...folders]) {
-    const label = folder ?? 'Repository';
+    const label = folder === null ? 'Repository' : folderLabel(folder);
     const url = folder === null ? repositoryUrl : repositoryUrl + '/tree/main/' + encodedPath(folder);
     const button = element('button', 'copy-row');
     button.type = 'button';
@@ -214,9 +230,9 @@
       if (name && !searchText(file.name).includes(name)) return false;
       if (remarks && !searchText(file.remarks).includes(remarks)) return false;
       if ($('has-remarks').checked && !file.remarks.trim()) return false;
-      const full = searchText(`${file.name} ${file.folder}  ${file.remarks}`);
+      const full = searchText(`${file.name} ${file.folder} ${folderLabel(file.folder)} ${file.remarks}`);
       if (excluded.some(word=>full.includes(word))) return false;
-      const haystack = field === 'all' ? full : field === 'folder' ? searchText(`${file.folder} `) : searchText(file[field]);
+      const haystack = field === 'all' ? full : field === 'folder' ? searchText(`${file.folder} ${folderLabel(file.folder)}`) : searchText(file[field]);
       if (!query) return true;
       if (mode === 'phrase') return haystack.includes(query.replace(/^"|"$/g,''));
       return mode === 'any' ? queryTokens.some(word=>haystack.includes(word)) : queryTokens.every(word=>haystack.includes(word));
@@ -341,7 +357,7 @@
     const nameCell = element('td','name-cell');
     const title = grouped ? fileGroup.name : file.name.replace(/\.[^.]+$/, '') || file.name;
     nameCell.append(element('span','file-title',title));
-    const folders = new Set(entries.map(({file}) => file.path.split('/').slice(0,-1).join('/') || 'root'));
+    const folders = new Set(entries.map(({file}) => folderLabel(file.folder) + file.path.slice(file.folder.length, file.path.lastIndexOf('/'))));
     const folderLine = element('div','catalogue-folders');
     folderLine.append(icon('folder'),document.createTextNode([...folders].join(' · ')));
     nameCell.append(folderLine);
@@ -388,7 +404,7 @@
     const start=(state.page-1)*size,end=Math.min(start+size,rowCount),fragment=document.createDocumentFragment();
     for(let i=start;i<end;i++)fragment.append(row(groups[i],i+1));$('file-rows').replaceChildren(fragment);
     const total = files.filter(file => file.folder === state.folder).length;
-    $('view-title').textContent = state.folder || 'Files';
+    $('view-title').textContent = folderLabel(state.folder) || 'Files';
     $('view-description').textContent = state.folder ? 'Folder contents' : '';
     $('total-pill').textContent = total + (total === 1 ? ' file' : ' files');
     $('result-summary').textContent = n === total ? total + (total === 1 ? ' file in this folder' : ' files in this folder') : n + ' of ' + total + ' files match';
